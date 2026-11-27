@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.json">
+<title>Habit Tracker V2</title>
+
+<style>
+:root{
+  --bg:#f4f6f9;
+  --card:#ffffff;
+  --text:#2c3e50;
+  --muted:#7f8c8d;
+  --sidebar:#1f2a36;
+  --accent:#3498db;
+}
+
+body.dark{
+  --bg:#0f1720;
+  --card:#1c2733;
+  --text:#ecf0f1;
+  --muted:#a0aec0;
+  --sidebar:#0b1220;
+}
+
+*{box-sizing:border-box;font-family:Arial;margin:0;padding:0}
+
+body{
+  display:flex;
+  height:100vh;
+  background:var(--bg);
+  color:var(--text);
+}
+
+/* Sidebar */
+.sidebar{
+  width:280px;
+  background:var(--sidebar);
+  color:white;
+  padding:15px;
+  overflow:auto;
+}
+
+.sidebar h2{
+  margin-bottom:10px;
+}
+
+.task{
+  background:#2c3e50;
+  margin:8px 0;
+  padding:10px;
+  border-radius:10px;
+  cursor:pointer;
+  position:relative;
+}
+
+.task.active{
+  outline:2px solid var(--accent);
+}
+
+.task-header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:6px;
+}
+
+.task-header span.task-name{
+  flex:1;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.task-actions{
+  display:flex;
+  gap:4px;
+  flex-shrink:0;
+}
+
+.task-actions button{
+  background:transparent;
+  color:#ddd;
+  padding:2px 5px;
+  font-size:13px;
+  border-radius:5px;
+}
+
+.task-actions button:hover{
+  background:#0003;
+}
+
+.small{
+  font-size:12px;
+  color:#ccc;
+}
+
+.bar{
+  height:6px;
+  background:#34495e;
+  border-radius:5px;
+  margin-top:6px;
+  overflow:hidden;
+}
+
+.bar div{
+  height:100%;
+  background:var(--accent);
+  width:0%;
+  transition:width .25s ease;
+}
+
+/* Main */
+.main{
+  flex:1;
+  padding:20px;
+  overflow:auto;
+}
+
+.topbar{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:15px;
+}
+
+.topbar-right{
+  display:flex;
+  gap:10px;
+}
+
+button{
+  cursor:pointer;
+  border:none;
+  padding:8px 12px;
+  border-radius:8px;
+}
+
+.primary{background:var(--accent);color:white}
+.danger{background:#e74c3c;color:white}
+.neutral{background:#444;color:white}
+
+.controls{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  margin-bottom:15px;
+}
+
+.progress-summary{
+  margin-bottom:15px;
+}
+
+.progress-summary .bar{
+  height:14px;
+}
+
+.progress-summary .label{
+  display:flex;
+  justify-content:space-between;
+  font-size:13px;
+  color:var(--muted);
+  margin-bottom:4px;
+}
+
+.checklist{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(70px,1fr));
+  gap:10px;
+}
+
+.day{
+  background:var(--card);
+  border-radius:10px;
+  padding:10px;
+  text-align:center;
+  box-shadow:0 2px 8px #0002;
+}
+
+.day.checked{
+  outline:2px solid var(--accent);
+}
+
+.day input{transform:scale(1.2);cursor:pointer}
+
+.empty-msg{
+  color:var(--muted);
+  padding:20px;
+}
+
+.modal{
+  position:fixed;
+  top:0;left:0;right:0;bottom:0;
+  background:#0008;
+  display:none;
+  justify-content:center;
+  align-items:center;
+}
+
+.modal-content{
+  background:var(--card);
+  padding:20px;
+  border-radius:12px;
+  width:300px;
+}
+
+input,select{
+  width:100%;
+  margin:8px 0;
+  padding:8px;
+  border-radius:8px;
+  border:1px solid #ccc;
+}
+
+label.field-label{
+  font-size:12px;
+  color:var(--muted);
+  display:block;
+  margin-top:6px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="sidebar">
+  <h2>Tasks</h2>
+  <div id="taskList"></div>
+  <button class="primary" onclick="openModal()">➕ Add Task</button>
+  <button onclick="toggleDark()">🌙 Toggle Theme</button>
+</div>
+
+<div class="main">
+  <div class="topbar">
+    <h2 id="title">Habit Tracker</h2>
+    <div class="topbar-right">
+      <button class="neutral" onclick="editCurrentTask()">✏️ Edit</button>
+      <button class="danger" onclick="resetTask()">Reset</button>
+    </div>
+  </div>
+
+  <div class="progress-summary" id="progressSummary" style="display:none">
+    <div class="label"><span id="progressText"></span><span id="progressPct"></span></div>
+    <div class="bar"><div id="progressBarFill"></div></div>
+  </div>
+
+  <div class="checklist" id="checklist"></div>
+</div>
+
+<!-- Modal -->
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <h3 id="modalTitle">New Task</h3>
+    <label class="field-label">Task name</label>
+    <input id="taskName" placeholder="Task name">
+
+    <label class="field-label">Icon</label>
+    <select id="taskIcon">
+      <option>💻</option>
+      <option>📚</option>
+      <option>🏋️</option>
+      <option>🧠</option>
+      <option>🎨</option>
+      <option>🎵</option>
+      <option>⭐</option>
+      <option>📝</option>
+      <option>🛌</option>
+      <option>🍎</option>
+      <option>♟</option>
+      <option>📢</option>
+    </select>
+
+    <label class="field-label">Color</label>
+    <input type="color" id="taskColor" value="#3498db">
+
+    <label class="field-label">Number of days</label>
+    <input type="number" id="taskDays" min="1" max="366" value="30">
+
+    <button class="primary" onclick="saveTaskFromModal()" id="modalSaveBtn">Create</button>
+    <button onclick="closeModal()">Cancel</button>
+  </div>
+</div>
+
+<script>
+
+let stored = localStorage.getItem("v2_tasks");
+let tasks = stored ? JSON.parse(stored) : [
+  {id:crypto.randomUUID(), name:"Programming", icon:"💻", color:"#3498db", days:Array(30).fill(false)},
+  {id:crypto.randomUUID(), name:"Reading Books", icon:"📚", color:"#2ecc71", days:Array(30).fill(false)}
+];
+
+let current = 0;
+let editingIndex = -1; // -1 = adding a new task, >=0 = editing tasks[editingIndex]
+
+function save(){
+  localStorage.setItem("v2_tasks", JSON.stringify(tasks));
+}
+
+function pctFor(t){
+  const total = t.days.length || 1;
+  const done = t.days.filter(Boolean).length;
+  return {done, total, pct: Math.round(done/total*100)};
+}
+
+function renderSidebar(){
+  const list = document.getElementById("taskList");
+  list.innerHTML = "";
+
+  if(tasks.length === 0){
+    list.innerHTML = `<div class="small">No tasks yet. Add one below.</div>`;
+    return;
+  }
+
+  tasks.forEach((t,i)=>{
+    const {done, total, pct} = pctFor(t);
+
+    const el = document.createElement("div");
+    el.className = "task" + (i===current?" active":"");
+    el.style.borderLeft = "5px solid "+t.color;
+
+    el.innerHTML = `
+      <div class="task-header">
+        <span class="task-name" onclick="selectTask(${i})">${t.icon} ${t.name}</span>
+        <div class="task-actions">
+          <button onclick="event.stopPropagation(); openModal(${i})" title="Edit">✏️</button>
+          <button onclick="event.stopPropagation(); deleteTask(${i})" title="Delete">🗑️</button>
+        </div>
+      </div>
+      <div class="small" onclick="selectTask(${i})">${pct}% (${done}/${total})</div>
+      <div class="bar" onclick="selectTask(${i})"><div style="width:${pct}%;background:${t.color}"></div></div>
+    `;
+
+    list.appendChild(el);
+  });
+}
+
+function selectTask(i){
+  current = i;
+  document.getElementById("title").innerText = tasks[i].icon+" "+tasks[i].name;
+  renderSidebar();
+  renderDays();
+}
+
+function renderDays(){
+  const wrap = document.getElementById("checklist");
+  wrap.innerHTML = "";
+  const summary = document.getElementById("progressSummary");
+  wrap.innerHTML = "";
+
+  const t = tasks[current];
+  const {done, total, pct} = pctFor(t);
+
+  summary.style.display = "block";
+  document.getElementById("progressText").innerText = `${done} / ${total} days completed`;
+  document.getElementById("progressPct").innerText = `${pct}%`;
+  const fill = document.getElementById("progressBarFill");
+  fill.style.width = pct+"%";
+  fill.style.background = t.color;
+  fill.style.height = "100%";
+  fill.style.borderRadius = "5px";
+
+
+  tasks[current].days.forEach((val,i)=>{
+    const d = document.createElement("div");
+    d.className="day";
+
+    const cb = document.createElement("input");
+    cb.type="checkbox";
+    cb.checked=val;
+
+    cb.onchange=()=>{
+      tasks[current].days[i]=cb.checked;
+      save();
+      renderSidebar();
+      renderDays();
+    };
+
+    const label = document.createElement("div");
+    label.textContent = `Day ${i+1}`;
+
+    d.appendChild(cb);
+    d.appendChild(label);
+    wrap.appendChild(d);
+  });
+}
+function openModal(index = -1){
+  editingIndex = index;
+  const modalTitle = document.getElementById("modalTitle");
+  const saveBtn = document.getElementById("modalSaveBtn");
+  const daysInput = document.getElementById("taskDays");
+
+  if(index >= 0){
+    const t = tasks[index];
+    document.getElementById("taskName").value = t.name;
+    document.getElementById("taskIcon").value = t.icon;
+    document.getElementById("taskColor").value = t.color;
+    daysInput.value = t.days.length;
+    modalTitle.innerText = "Edit Task";
+    saveBtn.innerText = "Save Changes";
+  } else {
+    document.getElementById("taskName").value = "";
+    document.getElementById("taskIcon").value = "💻";
+    document.getElementById("taskColor").value = "#3498db";
+    daysInput.value = 30;
+    modalTitle.innerText = "New Task";
+    saveBtn.innerText = "Create";
+  }
+
+  document.getElementById("modal").style.display="flex";
+}
+
+function saveTaskFromModal(){
+  const name = document.getElementById("taskName").value.trim();
+  const icon = document.getElementById("taskIcon").value;
+  const color = document.getElementById("taskColor").value;
+  let numDays = parseInt(document.getElementById("taskDays").value, 10);
+
+  if(!name) return;
+  if(!numDays || numDays < 1) numDays = 1;
+  if(numDays > 366) numDays = 366;
+
+  if(editingIndex >= 0){
+    // Editing an existing task: resize the days array, preserving existing progress
+    const t = tasks[editingIndex];
+    const oldDays = t.days;
+    const newDays = Array(numDays).fill(false);
+    for(let i=0;i<Math.min(oldDays.length,numDays);i++){
+      newDays[i] = oldDays[i];
+    }
+    t.name = name;
+    t.icon = icon;
+    t.color = color;
+    t.days = newDays;
+  } else {
+    tasks.push({
+      id:crypto.randomUUID(),
+      name, icon, color,
+      days:Array(numDays).fill(false)
+    });
+    current = tasks.length - 1;
+  }
+
+  save();
+  closeModal();
+  if(tasks.length > 0){
+    selectTask(current);
+  } else {
+    renderSidebar();
+    renderDays();
+  }
+}
+
+function editCurrentTask(){
+  if(tasks.length === 0) return;
+  openModal(current);
+}
+
+function deleteTask(i){
+  const t = tasks[i];
+  if(!confirm(`Delete "${t.name}"? This cannot be undone.`)) return;
+
+  tasks.splice(i,1);
+
+  if(tasks.length === 0){
+    current = 0;
+    document.getElementById("title").innerText = "Habit Tracker";
+  } else if(current >= tasks.length){
+    current = tasks.length - 1;
+  } else if(i < current){
+    current -= 1;
+  }
+
+  save();
+  if(tasks.length > 0){
+    selectTask(current);
+  } else {
+    renderSidebar();
+    renderDays();
+  }
+}
+
+function resetTask(){
+  if(tasks.length === 0) return;
+  if(!confirm(`Reset all progress for "${tasks[current].name}"?`)) return;
+  tasks[current].days = Array(tasks[current].days.length).fill(false);
+  save();
+  renderDays();
+  renderSidebar();
+}
+
+function closeModal(){document.getElementById("modal").style.display="none"}
+
+function toggleDark(){
+  document.body.classList.toggle("dark");
+  localStorage.setItem("v2_dark", document.body.classList.contains("dark") ? "1" : "0");
+}
+
+// Restore theme preference
+if(localStorage.getItem("v2_dark") === "1"){
+  document.body.classList.add("dark");
+}
+
+// Initial render
+if(tasks.length > 0){
+  selectTask(0);
+} else {
+  renderSidebar();
+  renderDays();
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('./service-worker.js')
+      .then(registration => {
+        console.log('PWA Service Worker registered:',
+          registration.scope);
+      })
+      .catch(error => {
+        console.error('Service Worker registration failed:', error);
+      });
+  });
+}
+
+</script>
+
+</body>
+</html>
